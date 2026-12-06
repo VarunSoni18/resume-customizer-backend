@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 
 from fastapi import HTTPException
@@ -7,6 +8,8 @@ from google.genai import errors, types
 from pydantic import BaseModel, Field, ValidationError
 
 from .prompts import SYSTEM_PROMPT, build_user_prompt
+
+logger = logging.getLogger(__name__)
 
 
 class Experience(BaseModel):
@@ -46,7 +49,7 @@ async def customize_resume(jd_text: str, resume_text: str) -> CustomizedResume:
         temperature=0.4,
     )
 
-    for _ in range(2):  # one retry if the model returns bad JSON
+    for attempt in range(2):  # one retry if the model returns bad JSON
         try:
             response = await client.aio.models.generate_content(
                 model=model,
@@ -55,6 +58,13 @@ async def customize_resume(jd_text: str, resume_text: str) -> CustomizedResume:
             )
             return CustomizedResume(**json.loads(response.text))
         except errors.APIError as e:
+            message = str(e).replace(api_key, "[REDACTED]")
+            logger.error(
+                "Gemini API request failed (model=%s, code=%s): %s",
+                model,
+                e.code,
+                message,
+            )
             if e.code == 429:
                 raise HTTPException(
                     status_code=429,
@@ -64,7 +74,13 @@ async def customize_resume(jd_text: str, resume_text: str) -> CustomizedResume:
                 status_code=502,
                 detail="The AI service failed. Please try again.",
             )
-        except (json.JSONDecodeError, ValidationError, TypeError):
+        except (json.JSONDecodeError, ValidationError, TypeError) as e:
+            logger.warning(
+                "Gemini returned an invalid resume response (model=%s, attempt=%s, error=%s)",
+                model,
+                attempt + 1,
+                type(e).__name__,
+            )
             continue
 
     raise HTTPException(
