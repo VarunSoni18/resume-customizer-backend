@@ -138,7 +138,7 @@ Errors are returned as `{"detail": "message"}` and the frontend shows the messag
 
 On the free plan the service sleeps when idle and the first request can take up to a minute.
 
-## Backend set-up instruction are defined in readme file of resume-customizer-backend repo.
+## Frontend set-up instruction are defined in readme file of resume-customizer-frontend repsitory.
 
 ## Known limitations
 
